@@ -55,6 +55,15 @@
     margin: 0;
 }
 
+.error-content h1.db-down-title {
+    font-size: 32px;
+    line-height: 1.2;
+}
+
+.error-content p {
+    color: #d3d3d3;
+}
+
 /* 
 .btn {
     display: inline-block;

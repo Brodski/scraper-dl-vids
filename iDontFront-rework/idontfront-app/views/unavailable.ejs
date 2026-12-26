@@ -1,0 +1,41 @@
+<%- include("../server-scripts/utilities") %>
+
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+    <%- include('partials/head_metaGPT.ejs') %>
+
+    <%
+        let meta_title = "Temporarily unavailable | Twitch Transcripts"
+        let meta_description = `Twitch Transcripts is up, but the database cannot be reached right now.`
+    %>
+    <title> <%= meta_title %> </title>
+    <meta name="description" content="<%= meta_description %>">
+    <meta name="robots" content="noindex">
+
+    <meta property="og:site_name" content="Twitch">
+    <meta property="og:title" content="<%= meta_title %>">
+    <meta property="og:description" content="<%= meta_description %>">
+    <meta property="og:image" content="<%= getOgImageUrl() %>">
+
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="<%= meta_title %> ">
+    <meta name="twitter:description" content="<%= meta_description %>">
+    <meta name="twitter:image" content="<%= getOgImageUrl() %>">
+
+    <link rel="stylesheet" type="text/css" href="/404.css">
+    <link rel="stylesheet" type="text/css" href="/buttons.css">
+</head>
+<body>
+    <%- include('navbar/navbarGPT') %>
+    <div class="error-wrapper">
+        <div class="error-page">
+            <div class="error-content">
+                <h1 class="db-down-title">Database unavailable</h1>
+                <p>The site is up, but it cannot reach the database right now. Try again in a few minutes.</p>
+                <a href="/" class="basic-btn btnXXX">Home</a>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

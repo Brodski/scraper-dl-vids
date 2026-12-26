@@ -42,6 +42,20 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.set('views', path.join(__dirname, '/views'));
 app.use(express.json());
 app.use(mainRoutes)
+
+app.use((err, req, res, next) => {
+    console.error('Request failed:', err);
+    if (res.headersSent) {
+        return next(err);
+    }
+    res.set('Cache-Control', 'no-store');
+    if (req.path === '/sitemap.xml') {
+        res.status(200).type('application/xml');
+        return res.send('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>');
+    }
+    res.status(200);
+    res.render("../views/unavailable", {});
+});
   
 console.log("DATABASE_HOST=", process.env.DATABASE_HOST)
 console.log("DATABASE_USERNAME=", process.env.DATABASE_USERNAME)

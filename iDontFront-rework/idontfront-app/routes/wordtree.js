@@ -7,10 +7,16 @@ const channelHelper = require("../controllers/channelHelper");
 async function getWordtreePage(req, res) {
     let [sentence_arr, most_freq_word] = [null, null]
     let db = new DatabaseSingleton();
-    let [resultsChan, fields2] = await db.getChannel(req.params.name)
-    let [resultsVods, fields1] = await db.getVodById(req.params.id)
-    let vods = resultsVods.map( x => new Vod(x))
-    let channels = resultsChan.map( x => new Channel(x))
+    let [resultsChan] = await db.getChannel(req.params.name)
+    if (db.unavailable) {
+        return "db_unavailable"
+    }
+    let [resultsVods] = await db.getVodById(req.params.id)
+    if (db.unavailable) {
+        return "db_unavailable"
+    }
+    let vods = (resultsVods || []).map( x => new Vod(x))
+    let channels = (resultsChan || []).map( x => new Channel(x))
     if (vods.length == 0 || channels.length == 0) {
         console.error("BAD QUERY FOR CHANNELS! OR VODS (wordtree)")
         return "failed_helper"

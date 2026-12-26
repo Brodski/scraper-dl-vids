@@ -7,17 +7,26 @@ const cSitemap = require("./sitemap");
 const cHome = require("./home");
 const routeHelper = require("./routeHelper");
 
+// Express 4 does not catch a rejected async route, so the request would hang.
+const guard = (handler) => async (req, res, next) => {
+    try {
+        await handler(req, res, next);
+    } catch (error) {
+        next(error);
+    }
+};
+
 router.get(["/favicon.ico"], cFavicon.favicon);
 router.get(["/robots.txt"], cRobots.robots);
 router.get(["/ads.txt"], cAds.ads);
-router.get(["/sitemap.xml"], cSitemap.sitemap);
+router.get(["/sitemap.xml"], guard(cSitemap.sitemap));
 
-router.get(["/", "/index"], cHome.homepage);
+router.get(["/", "/index"], guard(cHome.homepage));
 router.get(["/channel/:name", 
             "/channel/:name/:id", 
             // "/channel/:name/:id/wordtree"], 
             "/channel/:name/:id/analysis",],
-            routeHelper.routeHelper);
+            guard(routeHelper.routeHelper));
 
 
 router.get('*', async (req, res) => {

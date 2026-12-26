@@ -59,6 +59,10 @@
         <hr/>
         <!-- SEARCH BAR -->
         <%- include('partials/searchbar') %>
+
+        <% if (typeof dbUnavailable !== 'undefined' && dbUnavailable) { %>
+            <p class="db-unavailable">Sorry, I don't want to pay or maintain this website anymore :( Contact me on twitter/X if you actually care <a href="https://x.com/TtvTranscripts" target="_blank" rel="me noopener">@TtvTranscripts</a></p>
+        <% } %>
         
         <!-- BIG TABLE -->
         <table id="homepage_table">
@@ -82,10 +86,12 @@
             <%
             let isHiatusDividerAdded = false;
             let count = 0
-            for (let chann of channelsList) {
+            let safeChannels = (typeof channelsList !== 'undefined' && channelsList) ? channelsList : [];
+            let safeStreamedCount = (typeof streamedCount !== 'undefined' && streamedCount) ? streamedCount : 0;
+            for (let chann of safeChannels) {
                 count = count + 1;
                 %>
-                <% if (chann.viewMinutes == 0 && !isHiatusDividerAdded) { 
+                <% if (count > safeStreamedCount && !isHiatusDividerAdded) {
                     isHiatusDividerAdded = true
                     %>
                     <tr class="table-divider">

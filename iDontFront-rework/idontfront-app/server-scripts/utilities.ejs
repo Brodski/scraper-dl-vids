@@ -190,7 +190,8 @@
     writeHomepageAppLp = () => {
         let structuredList = []
         let i = 0;
-        for (let chann of channelsList) {
+        let homepageChannels = (typeof channelsList !== 'undefined' && channelsList) ? channelsList : [];
+        for (let chann of homepageChannels) {
             i++;
             let item = {
                 "@type": "ListItem",

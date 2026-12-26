@@ -10,8 +10,10 @@ class DatabaseSingleton {
         if (!DatabaseSingleton.instance) {
             console.log("DB SINGLETON HAS BEEN INIT!")
             // const certPath = path.resolve(__dirname, '../../cacert-2023-08-22.pem');
-            this.pool = mysql.createPool({
-                connectionLimit: 10, 
+            // Fail the attempt quickly so a dead database still lets the page render.
+            const rawPool = mysql.createPool({
+                connectionLimit: 10,
+                connectTimeout: 4000,
                 database: process.env.DATABASE,
                 host: process.env.DATABASE_HOST,
                 user: process.env.DATABASE_USERNAME,
@@ -20,7 +22,13 @@ class DatabaseSingleton {
                 // ssl: {
                 //     ca: fs.readFileSync(certPath),
                 // }
-            }).promise();
+            });
+            rawPool.on('error', (error) => {
+                console.error('MySQL pool error:', error.code || error.message);
+                this.unavailable = true;
+            });
+            this.pool = rawPool.promise();
+            this.unavailable = false;
             DatabaseSingleton.instance = this;
             console.log("process.env.DATABASE_HOST", process.env.DATABASE_HOST)
             console.log("process.env.DATABASE_USERNAME", process.env.DATABASE_USERNAME)
@@ -29,58 +37,52 @@ class DatabaseSingleton {
         return DatabaseSingleton.instance;
     }
 
-    async getAllTranscribedVods() {
+    // mysql2 resolves to [rows, fields]. Callers destructure that tuple, so a
+    // connection failure has to resolve to an empty tuple instead of rejecting.
+    async run(sqlQuery, params) {
         try {
-            const sqlQuery = `
-                SELECT *
-                FROM Vods
-                WHERE TranscriptStatus = 'completed'
-                ORDER BY ChannelNameId ASC, TranscribeDate DESC;`;
-            const promiseVod = this.pool.query(sqlQuery)
-            return promiseVod;
+            const result = await this.pool.query(sqlQuery, params);
+            this.unavailable = false;
+            return result;
         } catch (error) {
-            console.error('Error retrieving the vod: ', error);
+            console.error('Database query failed:', error.code || error.message);
+            this.unavailable = true;
+            return [[], undefined];
         }
     }
 
+    async getAllTranscribedVods() {
+        const sqlQuery = `
+            SELECT *
+            FROM Vods
+            WHERE TranscriptStatus = 'completed'
+            ORDER BY ChannelNameId ASC, TranscribeDate DESC;`;
+        return this.run(sqlQuery);
+    }
+
     async getVodById(vodId) {
-        try {
-            const sqlQuery = `
-                SELECT *
-                FROM Vods
-                WHERE Id = ?;`;
-            const promiseVod = this.pool.query(sqlQuery, [vodId])
-            return promiseVod;
-        } catch (error) {
-            console.error('Error retrieving the vod: ', error);
-        } 
+        const sqlQuery = `
+            SELECT *
+            FROM Vods
+            WHERE Id = ?;`;
+        return this.run(sqlQuery, [vodId]);
     }
 
     async getChannel(nameId) {
-        try {
-            const sqlQuery = `
-                SELECT *
-                FROM Channels
-                WHERE NameId = ?;`;
-            const promiseChan = this.pool.query(sqlQuery, [nameId])
-            return promiseChan;
-        } catch (error) {
-            console.error('Error retrieving the channel: ', error);
-        } 
+        const sqlQuery = `
+            SELECT *
+            FROM Channels
+            WHERE NameId = ?;`;
+        return this.run(sqlQuery, [nameId]);
     }
 
     async getVods(nameId) {
-        try {
-            const sqlQuery = `
-                SELECT *
-                FROM Vods
-                WHERE ChannelNameId = ? AND TranscriptStatus = 'completed'
-                ORDER BY StreamDate DESC;`;
-            const promiseVods = this.pool.query(sqlQuery, [nameId])
-            return promiseVods;
-        } catch (error) {
-            console.error('Error retrieving vods: ', error);
-        } 
+        const sqlQuery = `
+            SELECT *
+            FROM Vods
+            WHERE ChannelNameId = ? AND TranscriptStatus = 'completed'
+            ORDER BY StreamDate DESC;`;
+        return this.run(sqlQuery, [nameId]);
     }
 
     async getChannelsMetadataHomepage() {
@@ -97,8 +99,11 @@ class DatabaseSingleton {
             GROUP BY 
                 ChannelNameId;
             `
-            const [results, fields] = await this.pool.query(sqlQuery);
-            let resultChannelObj = results.map( chan => new Channel(chan));
+            const [results] = await this.run(sqlQuery);
+            if (this.unavailable) {
+                return [];
+            }
+            let resultChannelObj = (results || []).map( chan => new Channel(chan));
             resultChannelObj.sort( (a,b) => {
                 // first sort by viewMinutes, then by peviouwViewMinutes, then by followers
                 return (b.viewMinutes - a.viewMinutes) || (b.previousViewMinutes - a.previousViewMinutes) ||  (b.followers - a.followers)
@@ -106,7 +111,8 @@ class DatabaseSingleton {
             return resultChannelObj;
         } catch (error) {
             console.error('Error retrieving channels: ', error);
-            // throw error;
+            this.unavailable = true;
+            return [];
         } 
 
     }
@@ -163,8 +169,11 @@ class DatabaseSingleton {
             `
             // ^ sorted by viewMinutes, then by peviouwViewMinutes, then by followers
 
-            const [results, fields] = await this.pool.query(sqlQuery);
-            let resultChannelObj = results.map( chan => new Channel(chan));
+            const [results] = await this.run(sqlQuery);
+            if (this.unavailable) {
+                return [[], []];
+            }
+            let resultChannelObj = (results || []).map( chan => new Channel(chan));
             // "streamed recently" = sully has watch time OR we have a vod from the last 7 days (VIP channels may have NULL sully stats)
             const isStreamedRecently = chan => chan.viewMinutes > 0 || chan.broadcastCount > 0;
             let channelsStreamed = resultChannelObj.filter( chan => isStreamedRecently(chan));
@@ -177,20 +186,14 @@ class DatabaseSingleton {
             return [channelsStreamed, channelsZeroStreamed];
         } catch (error) {
             console.error('Error retrieving channels: ', error);
-            // throw error;
+            this.unavailable = true;
+            return [[], []];
         } 
     }
 
     async query(sqlQuery) {
-        try {
-            // Get a connection from the pool and execute the query
-            const [results, fields] = await this.pool.query(sqlQuery);
-            console.log('Query results: ', results);
-            return results;
-        } catch (err) {
-            console.error('Error in query: ', err);
-            throw err; 
-        }
+        const [results] = await this.run(sqlQuery);
+        return results || [];
     }
 
     async close() {

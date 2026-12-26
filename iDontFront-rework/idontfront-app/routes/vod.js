@@ -25,10 +25,16 @@ async function checkSize(transcript_json, counter) {
 
 async function getVodPage(req, res) {
     let db = new DatabaseSingleton();
-    let [resultsChan, fields2] = await db.getChannel(req.params.name)
-    let [resultsVods, fields1] = await db.getVodById(req.params.id)
-    let vods = resultsVods.map( x => new Vod(x))
-    let channels = resultsChan.map( x => new Channel(x))
+    let [resultsChan] = await db.getChannel(req.params.name)
+    if (db.unavailable) {
+        return "db_unavailable"
+    }
+    let [resultsVods] = await db.getVodById(req.params.id)
+    if (db.unavailable) {
+        return "db_unavailable"
+    }
+    let vods = (resultsVods || []).map( x => new Vod(x))
+    let channels = (resultsChan || []).map( x => new Channel(x))
     if (channels.length != 1 || vods.length != 1) {
         console.error("BAD QUERY FOR CHANNELS! OR VODS (b)")
         console.log(channels)

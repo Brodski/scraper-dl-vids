@@ -87,6 +87,11 @@ resource "aws_cloudfront_distribution" "lambda_distribution" {
     max_ttl     = local.cache_2month_long + local.cache_1day
     min_ttl     = 0
 
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.url_rewrite_function.arn
+    }
+
     forwarded_values {
       query_string = false
       cookies {
@@ -109,6 +114,11 @@ resource "aws_cloudfront_distribution" "lambda_distribution" {
     default_ttl = local.cache_30min
     max_ttl     = local.cache_30min + local.cache_1day
     min_ttl     = 0
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.url_rewrite_function.arn
+    }
 
     forwarded_values {
       query_string = false
@@ -200,27 +210,64 @@ resource "aws_cloudfront_distribution" "lambda_distribution" {
 resource "aws_cloudfront_function" "url_rewrite_function" {
   name    = "url-rewrite-function-${var.ENV}"
   runtime = "cloudfront-js-2.0"
-  comment = "www rewrite"
+  comment = "redirect page paths to the homepage"
   publish = true
 
-  # https://github.com/aws-samples/amazon-cloudfront-functions/blob/main/redirect-based-on-country/index.js
+  # Viewer-request responses are not cached by CloudFront. no-store keeps browsers from keeping the 302.
+  # https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/function-code-choose-purpose.html
   code = <<EOF
 function handler(event) {
     var request = event.request;
-    var host = request.headers.host ? request.headers.host.value : null;
+    var uri = request.uri;
+    var host = request.headers.host ? request.headers.host.value.toLowerCase() : '';
+
     if (host === 'twitchtranscripts.com') {
-        var redirectUrl = "https://www." + host + request.uri;
-        var response = {
-            statusCode: 301,
-            statusDescription: 'Moved Permanently',
-            headers: {
-                'cloudfront-functions': { value: 'generated-by-CloudFront-Functions' },
-                'location': { value: redirectUrl }
-            }
-        };
-        return response;
+        return redirectTo('https://www.twitchtranscripts.com/');
     }
-    return request;
+    if (uri === '/' || uri === '/robots.txt' || uri === '/ads.txt' || isStaticAsset(uri)) {
+        return request;
+    }
+    return redirectTo(host ? ('https://' + host + '/') : '/');
+}
+
+function redirectTo(location) {
+    return {
+        statusCode: 302,
+        statusDescription: 'Found',
+        headers: {
+            'location': { value: location },
+            'cache-control': { value: 'no-store' }
+        }
+    };
+}
+
+function isStaticAsset(uri) {
+    var slash = uri.lastIndexOf('/');
+    var dot = uri.lastIndexOf('.');
+    if (dot <= slash) {
+        return false;
+    }
+    var ext = uri.substring(dot + 1).toLowerCase();
+    var staticExts = {
+        'css': true,
+        'js': true,
+        'mjs': true,
+        'map': true,
+        'ico': true,
+        'png': true,
+        'jpg': true,
+        'jpeg': true,
+        'gif': true,
+        'svg': true,
+        'webp': true,
+        'avif': true,
+        'woff': true,
+        'woff2': true,
+        'ttf': true,
+        'otf': true,
+        'eot': true
+    };
+    return staticExts[ext] === true;
 }
 EOF
 }
